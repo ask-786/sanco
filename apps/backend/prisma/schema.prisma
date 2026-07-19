@@ -1,0 +1,118 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+enum GenerationStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  name         String
+  role         Role     @default(USER)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  businessProfile BusinessProfile?
+  generations     Generation[]
+
+  @@map("users")
+}
+
+model BusinessCategory {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  slug        String    @unique
+  description String?
+  iconUrl     String?   @map("icon_url")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  templates PosterTemplate[]
+
+  @@map("business_categories")
+}
+
+model BusinessProfile {
+  id               String   @id @default(uuid())
+  userId           String   @unique @map("user_id")
+  businessName     String   @map("business_name")
+  categoryId       String   @map("category_id")
+  logoUrl          String?  @map("logo_url")
+  primaryColor     String?  @map("primary_color")
+  secondaryColor   String?  @map("secondary_color")
+  tagline          String?
+  contactEmail     String?  @map("contact_email")
+  contactPhone     String?  @map("contact_phone")
+  website          String?
+  address          String?
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("business_profiles")
+}
+
+model PosterTemplate {
+  id              String   @id @default(uuid())
+  categoryId      String   @map("category_id")
+  name            String
+  description     String?
+  thumbnailUrl    String?  @map("thumbnail_url")
+  basePrompt      String   @map("base_prompt") @db.Text
+  styleGuide      String?  @map("style_guide") @db.Text
+  // JSON schema: { fields: [{ key, label, type, required, placeholder }] }
+  configurableFields Json  @map("configurable_fields")
+  // JSON: default values for configurable fields
+  defaultValues   Json?    @map("default_values")
+  tags            String[]
+  isActive        Boolean  @default(true) @map("is_active")
+  sortOrder       Int      @default(0) @map("sort_order")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  category    BusinessCategory @relation(fields: [categoryId], references: [id])
+  generations Generation[]
+
+  @@map("poster_templates")
+}
+
+model Generation {
+  id             String           @id @default(uuid())
+  userId         String           @map("user_id")
+  templateId     String           @map("template_id")
+  // User-supplied field values (matches template.configurableFields keys)
+  fieldValues    Json             @map("field_values")
+  // Resolved prompt sent to AI
+  resolvedPrompt String?          @map("resolved_prompt") @db.Text
+  uploadedImageUrl String?        @map("uploaded_image_url")
+  resultImageUrl String?          @map("result_image_url")
+  status         GenerationStatus @default(PENDING)
+  errorMessage   String?          @map("error_message")
+  aiProvider     String?          @map("ai_provider")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  template PosterTemplate @relation(fields: [templateId], references: [id])
+
+  @@map("generations")
+}
