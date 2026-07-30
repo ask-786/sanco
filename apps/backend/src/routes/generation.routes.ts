@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import multer from 'multer';
 import path from 'path';
-import { createGeneration, getMyGenerations, getGenerationById } from '../controllers/generation.controller';
+import { createGeneration, getMyGenerations, getGenerationById, retryGeneration } from '../controllers/generation.controller';
 import { authenticate } from '../middleware/auth';
 
 const storage = multer.diskStorage({
@@ -27,5 +27,6 @@ const router = Router();
 router.post('/', authenticate, upload.single('userImage'), createGeneration);
 router.get('/', authenticate, getMyGenerations);
 router.get('/:id', authenticate, getGenerationById);
+router.post('/:id/retry', authenticate, retryGeneration);
 
 export default router;

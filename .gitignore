@@ -7,3 +7,11 @@ build/
 *.log
 .DS_Store
 .prisma/
+
+# Uploaded plates, customer photos and rendered posters. Swap the storage
+# adapter for S3/R2 in production.
+apps/backend/uploads/
+
+# Self-hosted fonts for the poster renderer (licensed files, not redistributed)
+apps/backend/assets/fonts/*
+!apps/backend/assets/fonts/.gitkeep

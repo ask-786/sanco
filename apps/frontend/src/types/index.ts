@@ -40,6 +40,9 @@ export interface ConfigurableField {
   options?: string[];
 }
 
+export type RenderMode = 'COMPOSITE' | 'GENERATIVE';
+export type ProductImageMode = 'REQUIRED' | 'OPTIONAL' | 'NONE';
+
 export interface PosterTemplate {
   id: string;
   categoryId: string;
@@ -52,6 +55,9 @@ export interface PosterTemplate {
   defaultValues?: Record<string, string>;
   tags: string[];
   isActive: boolean;
+  renderMode: RenderMode;
+  productImageMode: ProductImageMode;
+  aspectRatio: string;
   category?: Pick<BusinessCategory, 'id' | 'name' | 'slug'>;
 }
 
@@ -68,6 +74,10 @@ export interface Generation {
   status: GenerationStatus;
   errorMessage?: string;
   aiProvider?: string;
+  aiModel?: string;
+  costCents?: number;
+  attempts: number;
+  completedAt?: string;
   createdAt: string;
   template?: Pick<PosterTemplate, 'id' | 'name' | 'thumbnailUrl'>;
 }

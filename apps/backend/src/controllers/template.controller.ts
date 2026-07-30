@@ -2,7 +2,7 @@ import { Request, Response } from 'express';
 import { prisma } from '../db/prisma';
 import { ApiResponse } from '../types';
 
-export const getTemplates = async (req: Request, res: Response) => {
+export const getTemplates = async (req: Request, res: Response<ApiResponse>) => {
   const { categoryId, page = '1', limit = '12' } = req.query as Record<string, string>;
 
   const where = {
@@ -23,7 +23,7 @@ export const getTemplates = async (req: Request, res: Response) => {
     prisma.posterTemplate.count({ where }),
   ]);
 
-  return res.json<ApiResponse>({
+  return res.json({
     success: true,
     data: {
       templates,
@@ -37,7 +37,7 @@ export const getTemplates = async (req: Request, res: Response) => {
   });
 };
 
-export const getTemplateById = async (req: Request, res: Response) => {
+export const getTemplateById = async (req: Request, res: Response<ApiResponse>) => {
   const { id } = req.params;
 
   const template = await prisma.posterTemplate.findUnique({
@@ -48,8 +48,8 @@ export const getTemplateById = async (req: Request, res: Response) => {
   });
 
   if (!template) {
-    return res.status(404).json<ApiResponse>({ success: false, message: 'Template not found' });
+    return res.status(404).json({ success: false, message: 'Template not found' });
   }
 
-  return res.json<ApiResponse>({ success: true, data: template });
+  return res.json({ success: true, data: template });
 };

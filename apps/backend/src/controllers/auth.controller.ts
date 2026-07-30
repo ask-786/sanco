@@ -9,20 +9,20 @@ const signToken = (userId: string, email: string, role: string) =>
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
   } as jwt.SignOptions);
 
-export const register = async (req: Request, res: Response) => {
+export const register = async (req: Request, res: Response<ApiResponse>) => {
   const { name, email, password } = req.body;
 
   if (!name || !email || !password) {
-    return res.status(400).json<ApiResponse>({ success: false, message: 'Name, email and password are required' });
+    return res.status(400).json({ success: false, message: 'Name, email and password are required' });
   }
 
   if (password.length < 8) {
-    return res.status(400).json<ApiResponse>({ success: false, message: 'Password must be at least 8 characters' });
+    return res.status(400).json({ success: false, message: 'Password must be at least 8 characters' });
   }
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
-    return res.status(409).json<ApiResponse>({ success: false, message: 'Email already registered' });
+    return res.status(409).json({ success: false, message: 'Email already registered' });
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
@@ -33,33 +33,33 @@ export const register = async (req: Request, res: Response) => {
 
   const token = signToken(user.id, user.email, user.role);
 
-  return res.status(201).json<ApiResponse>({ success: true, data: { user, token } });
+  return res.status(201).json({ success: true, data: { user, token } });
 };
 
-export const login = async (req: Request, res: Response) => {
+export const login = async (req: Request, res: Response<ApiResponse>) => {
   const { email, password } = req.body;
 
   if (!email || !password) {
-    return res.status(400).json<ApiResponse>({ success: false, message: 'Email and password are required' });
+    return res.status(400).json({ success: false, message: 'Email and password are required' });
   }
 
   const user = await prisma.user.findUnique({ where: { email } });
   if (!user) {
-    return res.status(401).json<ApiResponse>({ success: false, message: 'Invalid credentials' });
+    return res.status(401).json({ success: false, message: 'Invalid credentials' });
   }
 
   const isValid = await bcrypt.compare(password, user.passwordHash);
   if (!isValid) {
-    return res.status(401).json<ApiResponse>({ success: false, message: 'Invalid credentials' });
+    return res.status(401).json({ success: false, message: 'Invalid credentials' });
   }
 
   const token = signToken(user.id, user.email, user.role);
   const { passwordHash: _, ...safeUser } = user;
 
-  return res.json<ApiResponse>({ success: true, data: { user: safeUser, token } });
+  return res.json({ success: true, data: { user: safeUser, token } });
 };
 
-export const getMe = async (req: Request & { user?: any }, res: Response) => {
+export const getMe = async (req: Request & { user?: any }, res: Response<ApiResponse>) => {
   const user = await prisma.user.findUnique({
     where: { id: req.user!.userId },
     select: {
@@ -75,8 +75,8 @@ export const getMe = async (req: Request & { user?: any }, res: Response) => {
   });
 
   if (!user) {
-    return res.status(404).json<ApiResponse>({ success: false, message: 'User not found' });
+    return res.status(404).json({ success: false, message: 'User not found' });
   }
 
-  return res.json<ApiResponse>({ success: true, data: user });
+  return res.json({ success: true, data: user });
 };

@@ -22,6 +22,20 @@ enum GenerationStatus {
   FAILED
 }
 
+enum RenderMode {
+  /// Designer-authored plates + slots, drawn by the layout engine.
+  /// Text is exact, cost is ~zero. The default for uploaded templates.
+  COMPOSITE
+  /// Artwork produced from a prompt by an image model.
+  GENERATIVE
+}
+
+enum ProductImageMode {
+  REQUIRED
+  OPTIONAL
+  NONE
+}
+
 model User {
   id           String   @id @default(uuid())
   email        String   @unique
@@ -77,9 +91,27 @@ model PosterTemplate {
   name            String
   description     String?
   thumbnailUrl    String?  @map("thumbnail_url")
+  renderMode      RenderMode @default(COMPOSITE) @map("render_mode")
+
+  // --- COMPOSITE mode -------------------------------------------------
+  // Canvas, plates and slots. See services/render/layout.ts for the shape.
+  // Slots drive both the customer form and the renderer, so the two can
+  // never drift apart.
+  layoutSpec      Json?    @map("layout_spec")
+  // Whether this template has a photo well. OPTIONAL templates carry a
+  // second plate set for the no-photo case, authored by the designer.
+  productImageMode ProductImageMode @default(OPTIONAL) @map("product_image_mode")
+
+  // --- GENERATIVE mode ------------------------------------------------
+  // The uploaded template artwork, passed to the model as a layout reference
+  // so every poster from this template keeps a consistent look.
+  referenceImageUrl String? @map("reference_image_url")
+  // Output shape, e.g. "4:5" for feed posts, "9:16" for stories, "3:4" for print.
+  aspectRatio     String   @default("4:5") @map("aspect_ratio")
   basePrompt      String   @map("base_prompt") @db.Text
   styleGuide      String?  @map("style_guide") @db.Text
   // JSON schema: { fields: [{ key, label, type, required, placeholder }] }
+  // Derived from layoutSpec.slots for COMPOSITE templates.
   configurableFields Json  @map("configurable_fields")
   // JSON: default values for configurable fields
   defaultValues   Json?    @map("default_values")
@@ -108,11 +140,18 @@ model Generation {
   status         GenerationStatus @default(PENDING)
   errorMessage   String?          @map("error_message")
   aiProvider     String?          @map("ai_provider")
+  // Exact model that produced the image, for cost attribution and A/B testing.
+  aiModel        String?          @map("ai_model")
+  costCents      Float?           @map("cost_cents")
+  attempts       Int              @default(0)
+  completedAt    DateTime?        @map("completed_at")
   createdAt      DateTime         @default(now()) @map("created_at")
   updatedAt      DateTime         @updatedAt @map("updated_at")
 
   user     User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   template PosterTemplate @relation(fields: [templateId], references: [id])
 
+  @@index([userId, createdAt])
+  @@index([status])
   @@map("generations")
 }

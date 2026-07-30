@@ -1,4 +1,21 @@
+import sharp from 'sharp';
 import { prisma } from './prisma';
+import { storage } from '../services/storage';
+
+/**
+ * Generates a placeholder design plate so the seeded composite template
+ * renders out of the box. Real plates are uploaded by the designer through
+ * the admin template editor.
+ */
+async function makePlate(svg: string): Promise<string> {
+  const buffer = await sharp(Buffer.from(svg)).png().toBuffer();
+  const stored = await storage.save(buffer, {
+    prefix: 'plates',
+    extension: 'png',
+    contentType: 'image/png',
+  });
+  return stored.url;
+}
 
 async function seed() {
   console.log('🌱 Starting database seed...');
@@ -184,11 +201,121 @@ async function seed() {
   ];
 
   for (const template of templates) {
-    await prisma.posterTemplate.create({ data: template as any });
+    // These templates drive an image model from basePrompt and carry no
+    // layout spec, so they must run in GENERATIVE mode.
+    await prisma.posterTemplate.create({
+      data: { ...template, renderMode: 'GENERATIVE', productImageMode: 'OPTIONAL' } as any,
+    });
   }
 
-  console.log(`✅ Created ${templates.length} poster templates`);
+  console.log(`✅ Created ${templates.length} generative poster templates`);
+
+  await seedCompositeTemplate(restaurantCat!.id);
+
   console.log('🎉 Database seeded successfully!');
+}
+
+/**
+ * A worked example of the composite path: designer-authored plates plus slots,
+ * with an alternate plate for the no-photo case. Text renders exactly and the
+ * poster costs nothing to produce.
+ */
+async function seedCompositeTemplate(categoryId: string) {
+  const gradient = `
+    <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#12203f"/><stop offset="100%" stop-color="#8a1c3b"/>
+    </linearGradient></defs>
+    <rect width="1080" height="1350" fill="url(#g)"/>`;
+
+  const withProductBg = await makePlate(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350">${gradient}
+      <circle cx="880" cy="200" r="240" fill="#ffffff" opacity="0.05"/></svg>`,
+  );
+
+  // Same artwork, but the photo well is filled with a decorative panel so the
+  // no-photo version doesn't leave a hole in the middle of the poster.
+  const withoutProductBg = await makePlate(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350">${gradient}
+      <circle cx="880" cy="200" r="240" fill="#ffffff" opacity="0.05"/>
+      <rect x="140" y="420" width="800" height="520" rx="32" fill="#ffffff" opacity="0.07"/>
+      <rect x="140" y="420" width="800" height="520" rx="32" fill="none" stroke="#f5c518" stroke-width="4" opacity="0.5"/>
+    </svg>`,
+  );
+
+  const foreground = await makePlate(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350">
+      <rect x="40" y="40" width="1000" height="1270" fill="none" stroke="#f5c518" stroke-width="8" rx="24"/>
+      <rect x="0" y="1185" width="1080" height="165" fill="#0b0518" opacity="0.85"/>
+    </svg>`,
+  );
+
+  const layoutSpec = {
+    canvas: { width: 1080, height: 1350 },
+    plates: {
+      withProduct: { background: withProductBg, foreground },
+      withoutProduct: { background: withoutProductBg, foreground },
+    },
+    slots: [
+      {
+        key: 'userImage', kind: 'image', label: 'Dish Photo', required: false,
+        placeholder: 'Upload a photo of the dish',
+        box: { x: 0.14, y: 0.32, w: 0.72, h: 0.38 },
+        fit: 'cover', mask: 'rounded', cornerRadius: 32, shadow: true, zIndex: 10,
+      },
+      {
+        key: 'offerTitle', kind: 'text', label: 'Offer Title', required: true,
+        placeholder: 'e.g. Weekend Special',
+        box: { x: 0.08, y: 0.09, w: 0.84, h: 0.1 },
+        style: { weight: 800, size: 92, minSize: 40, color: '#FFFFFF', align: 'center', valign: 'middle', maxLines: 1, uppercase: true },
+      },
+      {
+        key: 'businessName', kind: 'text', label: 'Business Name', required: true,
+        placeholder: 'e.g. Bella Italia',
+        box: { x: 0.08, y: 0.2, w: 0.84, h: 0.07 },
+        style: { weight: 600, size: 56, minSize: 22, color: '@brand.secondary', align: 'center', valign: 'middle', maxLines: 1 },
+      },
+      {
+        key: 'offerPrice', kind: 'text', label: 'Offer Price', required: true,
+        placeholder: 'e.g. ₹299 only',
+        box: { x: 0.08, y: 0.74, w: 0.84, h: 0.11 },
+        style: { weight: 800, size: 104, minSize: 44, color: '@brand.primary', align: 'center', valign: 'middle', maxLines: 1 },
+      },
+      {
+        key: 'contactPhone', kind: 'text', label: 'Contact Phone', required: false,
+        placeholder: 'e.g. +91 98470 12345',
+        box: { x: 0.08, y: 0.895, w: 0.84, h: 0.06 },
+        style: { weight: 500, size: 38, minSize: 20, color: '#FFFFFF', align: 'center', valign: 'middle', maxLines: 1 },
+      },
+    ],
+    slotsHiddenWithoutProduct: ['userImage'],
+    brandFallback: { primary: '#F5C518', secondary: '#FFB3C1' },
+  };
+
+  await prisma.posterTemplate.create({
+    data: {
+      categoryId,
+      name: 'Daily Offer (Composite)',
+      description: 'Designer plates with exact text. Zero cost per poster, instant edits.',
+      renderMode: 'COMPOSITE',
+      productImageMode: 'OPTIONAL',
+      layoutSpec: layoutSpec as object,
+      configurableFields: {
+        fields: layoutSpec.slots.map((s) => ({
+          key: s.key,
+          label: s.label,
+          type: s.kind === 'image' ? 'image' : 'text',
+          required: s.required,
+          placeholder: s.placeholder,
+        })),
+      },
+      aspectRatio: '1080:1350',
+      basePrompt: 'Daily offer poster (composite template — rendered, not generated)',
+      tags: ['offer', 'daily', 'composite'],
+      sortOrder: -1,
+    },
+  });
+
+  console.log('✅ Created 1 composite poster template with alternate plates');
 }
 
 seed()

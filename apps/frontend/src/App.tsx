@@ -12,6 +12,7 @@ import DashboardPage from '@/pages/DashboardPage';
 import TemplatesPage from '@/pages/TemplatesPage';
 import TemplateDetailPage from '@/pages/TemplateDetailPage';
 import GenerationsPage from '@/pages/GenerationsPage';
+import GenerationDetailPage from '@/pages/GenerationDetailPage';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 30_000 } },
@@ -62,6 +63,7 @@ export default function App() {
               <Route path="/templates" element={<TemplatesPage />} />
               <Route path="/templates/:id" element={<TemplateDetailPage />} />
               <Route path="/generations" element={<GenerationsPage />} />
+              <Route path="/generations/:id" element={<GenerationDetailPage />} />
             </Route>
           </Route>
 

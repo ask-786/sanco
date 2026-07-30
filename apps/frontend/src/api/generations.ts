@@ -16,4 +16,7 @@ export const generationApi = {
 
   getById: (id: string) =>
     api.get<ApiResponse<Generation>>(`/generations/${id}`).then((r) => r.data),
+
+  retry: (id: string) =>
+    api.post<ApiResponse<Generation>>(`/generations/${id}/retry`).then((r) => r.data),
 };
